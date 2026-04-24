@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Focus Timer</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Nunito',sans-serif;background:#fff9f0;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px 12px 36px;transition:background .4s}
+.top-row{width:100%;max-width:420px;display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px}
+.ico-btn{width:38px;height:38px;border-radius:50%;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:17px;background:rgba(0,0,0,.07);color:#555;transition:.2s;font-family:sans-serif}
+.ico-btn:hover{background:rgba(0,0,0,.13)}
+.ico-btn.muted{color:#e05;background:rgba(220,0,50,.1)}
+.app-title{font-size:12px;font-weight:800;letter-spacing:.22em;color:#ccc;margin-bottom:18px;text-transform:uppercase}
+.ring-wrap{position:relative;width:320px;height:320px;margin-bottom:10px;cursor:crosshair;user-select:none;touch-action:none;flex-shrink:0}
+#timerCanvas{position:absolute;top:0;left:0;width:320px;height:320px}
+.time-overlay{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;z-index:10}
+.time-display{font-size:54px;font-weight:800;letter-spacing:-2px;line-height:1;transition:color .2s}
+.time-display.flash{animation:fl .4s infinite}
+@keyframes fl{0%,100%{opacity:1}50%{opacity:.08}}
+.time-label{font-size:10px;font-weight:700;letter-spacing:.16em;color:#bbb;margin-top:7px;text-transform:uppercase}
+.hint{font-size:10px;color:#ccc;font-weight:700;letter-spacing:.08em;margin-bottom:14px}
+.ps-row{display:flex;gap:10px;margin-bottom:18px}
+.pill{padding:8px 22px;border-radius:999px;border:2px solid #e8e0d8;background:#fff;font-family:'Nunito',sans-serif;font-size:13px;font-weight:800;cursor:pointer;color:#aaa;transition:.2s}
+.pill:hover{border-color:#ccc;color:#888}
+.pill.on{color:#fff;border-color:transparent}
+.ctrl-row{display:flex;gap:14px;align-items:center;margin-bottom:16px}
+.cbtn{border-radius:50%;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:'Nunito',sans-serif;font-weight:800;transition:.15s}
+.cbtn:hover{filter:brightness(1.08)}
+.cbtn:active{transform:scale(.93)}
+.cbtn-sm{width:46px;height:46px;font-size:18px;background:#f0ece6;color:#888}
+.cbtn-main{width:66px;height:66px;font-size:24px;color:#fff}
+.dots-row{display:flex;gap:8px}
+.prog-dot{width:9px;height:9px;border-radius:50%;background:#e8e0d8;transition:.3s}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:100;opacity:0;pointer-events:none;transition:opacity .25s}
+.overlay.open{opacity:1;pointer-events:all}
+.drawer{position:fixed;top:0;right:-310px;width:300px;height:100vh;background:#fff;z-index:200;overflow-y:auto;transition:right .3s cubic-bezier(.4,0,.2,1);padding:20px 16px 40px;box-shadow:-4px 0 24px rgba(0,0,0,.08)}
+.drawer.open{right:0}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;padding-bottom:14px;border-bottom:1px solid #f0ece6}
+.drawer-title{font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.xbtn{width:32px;height:32px;border-radius:50%;border:none;background:#f5f0ea;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;font-family:sans-serif;color:#888}
+.sec-label{font-size:10px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#bbb;margin:18px 0 10px}
+.char-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.char-btn{border-radius:16px;border:3px solid #f0ece6;background:#faf8f5;cursor:pointer;padding:10px 6px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;transition:.18s}
+.char-btn:hover{border-color:#e0d8d0;background:#fff}
+.char-btn.on{background:#fff}
+.char-btn span{font-size:10px;font-weight:800;color:#aaa;letter-spacing:.04em}
+.bg-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.bg-dot{width:100%;aspect-ratio:1;border-radius:50%;cursor:pointer;border:3px solid transparent;transition:.15s}
+.bg-dot.on{border-color:#333;transform:scale(1.1)}
+</style>
+</head>
+<body>
+<div class="top-row">
+  <button class="ico-btn" id="sndBtn">🔔</button>
+  <button class="ico-btn" id="settBtn">⚙</button>
+</div>
+<div class="app-title">Focus Timer</div>
+<div class="ring-wrap" id="ringWrap">
+  <canvas id="timerCanvas" width="320" height="320"></canvas>
+  <div class="time-overlay">
+    <div class="time-display" id="timeTxt">30:00</div>
+    <div class="time-label" id="timeSub">Drag to set</div>
+  </div>
+</div>
+<div class="hint">☝ Drag the animal to set time</div>
+<div class="ps-row" id="psRow">
+  <button class="pill on" data-m="30">30 min</button>
+  <button class="pill" data-m="60">1 hour</button>
+</div>
+<div class="ctrl-row">
+  <button class="cbtn cbtn-sm" id="resetBtn">↺</button>
+  <button class="cbtn cbtn-main" id="playBtn">▶</button>
+  <button class="cbtn cbtn-sm" id="skipBtn">⏭</button>
+</div>
+<div class="dots-row" id="dotsRow">
+  <div class="prog-dot"></div><div class="prog-dot"></div>
+  <div class="prog-dot"></div><div class="prog-dot"></div>
+</div>
+
+<div class="overlay" id="overlay"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-head">
+    <div class="drawer-title" id="drawerTitle">Settings</div>
+    <button class="xbtn" id="closeBtn">✕</button>
+  </div>
+  <div class="sec-label">Character</div>
+  <div class="char-grid" id="charGrid"></div>
+  <div class="sec-label">Background</div>
+  <div class="bg-grid" id="bgGrid"></div>
+</div>
+
+<script>
+// ── Themes ────────────────────────────────────────────────
+const THEMES=[
+  {bg:'#fff9f0',ring:'#ffe0b2',arc:'#ff8f00',txt:'#e65100',ac:'#ff8f00'},
+  {bg:'#f0f9ff',ring:'#b3d9f7',arc:'#1e88e5',txt:'#1565c0',ac:'#1e88e5'},
+  {bg:'#f2fbf0',ring:'#c8e6c9',arc:'#43a047',txt:'#2e7d32',ac:'#43a047'},
+  {bg:'#fdf0f8',ring:'#f8bbd0',arc:'#e91e8c',txt:'#880e4f',ac:'#e91e8c'},
+  {bg:'#f5f0ff',ring:'#e1bee7',arc:'#8e24aa',txt:'#4a148c',ac:'#8e24aa'},
+  {bg:'#fff3e0',ring:'#ffcc80',arc:'#ef6c00',txt:'#bf360c',ac:'#ef6c00'},
+  {bg:'#e0fdfd',ring:'#b2ebf2',arc:'#00838f',txt:'#006064',ac:'#00838f'},
+  {bg:'#fce4ec',ring:'#ffcdd2',arc:'#e53935',txt:'#b71c1c',ac:'#e53935'},
+  {bg:'#f9fbe7',ring:'#dcedc8',arc:'#558b2f',txt:'#33691e',ac:'#558b2f'},
+  {bg:'#ede7f6',ring:'#d1c4e9',arc:'#5e35b1',txt:'#311b92',ac:'#5e35b1'},
+];
+
+// ── Canvas helpers ────────────────────────────────────────
+const OL='#2a1a0e'; // dark outline colour matching the reference
+
+function setOutline(c,w){c.strokeStyle=OL;c.lineWidth=w;c.lineJoin='round';c.lineCap='round';}
+
+// Draw a rounded-rect face base (the main head shape)
+function drawFaceBase(c,cx,cy,w,h,r,fill){
+  c.beginPath();
+  c.moveTo(cx-w/2+r,cy-h/2);
+  c.lineTo(cx+w/2-r,cy-h/2);
+  c.arcTo(cx+w/2,cy-h/2,cx+w/2,cy-h/2+r,r);
+  c.lineTo(cx+w/2,cy+h/2-r);
+  c.arcTo(cx+w/2,cy+h/2,cx+w/2-r,cy+h/2,r);
+  c.lineTo(cx-w/2+r,cy+h/2);
+  c.arcTo(cx-w/2,cy+h/2,cx-w/2,cy+h/2-r,r);
+  c.lineTo(cx-w/2,cy-h/2+r);
+  c.arcTo(cx-w/2,cy-h/2,cx-w/2+r,cy-h/2,r);
+  c.closePath();
+  c.fillStyle=fill;c.fill();
+  setOutline(c,2.5);c.stroke();
+}
+
+function dot(c,x,y,r,fill){
+  c.beginPath();c.arc(x,y,r,0,Math.PI*2);
+  c.fillStyle=fill;c.fill();
+  setOutline(c,2);c.stroke();
+}
+
+// Blush cheeks (no outline)
+function blush(c,x,y){
+  c.beginPath();c.ellipse(x,y,4.5,3,0,0,Math.PI*2);
+  c.fillStyle='#f4a0a0';c.globalAlpha=.7;c.fill();c.globalAlpha=1;
+}
+
+// Small cute eye (dot)
+function eye(c,x,y,r){
+  c.beginPath();c.arc(x,y,r,0,Math.PI*2);
+  c.fillStyle=OL;c.fill();
+}
+
+// ═══════════════════════════════════════════════════════════
+// SIX ANIMALS — drawn to fit inside a circle of radius `R`
+// centred at (cx, cy).  Each matches the reference image style:
+// bold dark outline, pastel fill, big round head, minimal features.
+// ═══════════════════════════════════════════════════════════
+
+// 1. PIG — pink square-round face, round snout, small ears on top
+function drawPig(c,cx,cy,R){
+  const s=R/26;
+  // ears (small round bumps on top)
+  c.beginPath();c.ellipse(cx-10*s,cy-18*s,6*s,5*s,0,0,Math.PI*2);c.fillStyle='#f9a8c8';c.fill();setOutline(c,2.2);c.stroke();
+  c.beginPath();c.ellipse(cx+10*s,cy-18*s,6*s,5*s,0,0,Math.PI*2);c.fillStyle='#f9a8c8';c.fill();setOutline(c,2.2);c.stroke();
+  // inner ear
+  c.beginPath();c.ellipse(cx-10*s,cy-18*s,3.5*s,3*s,0,0,Math.PI*2);c.fillStyle='#f4c0d0';c.fill();
+  c.beginPath();c.ellipse(cx+10*s,cy-18*s,3.5*s,3*s,0,0,Math.PI*2);c.fillStyle='#f4c0d0';c.fill();
+  // main face
+  drawFaceBase(c,cx,cy+2*s,44*s,40*s,16*s,'#f9c8d0');
+  // eyes
+  eye(c,cx-9*s,cy-4*s,2.5*s);
+  eye(c,cx+9*s,cy-4*s,2.5*s);
+  // snout
+  c.beginPath();c.ellipse(cx,cy+6*s,11*s,8*s,0,0,Math.PI*2);c.fillStyle='#f4a0b8';c.fill();setOutline(c,2.2);c.stroke();
+  // nostrils
+  c.beginPath();c.ellipse(cx-4*s,cy+7*s,2.5*s,2*s,.1,0,Math.PI*2);c.fillStyle=OL;c.fill();
+  c.beginPath();c.ellipse(cx+4*s,cy+7*s,2.5*s,2*s,-.1,0,Math.PI*2);c.fillStyle=OL;c.fill();
+  // blush
+  blush(c,cx-16*s,cy+3*s);blush(c,cx+16*s,cy+3*s);
+}
+
+// 2. FROG — green wide-top face, two bumps on top for eyes
+function drawFrog(c,cx,cy,R){
+  const s=R/26;
+  // eye bumps on top
+  c.beginPath();c.ellipse(cx-10*s,cy-17*s,7*s,6*s,0,0,Math.PI*2);c.fillStyle='#8dc85a';c.fill();setOutline(c,2.2);c.stroke();
+  c.beginPath();c.ellipse(cx+10*s,cy-17*s,7*s,6*s,0,0,Math.PI*2);c.fillStyle='#8dc85a';c.fill();setOutline(c,2.2);c.stroke();
+  // main face (wider on top)
+  c.beginPath();
+  c.moveTo(cx-22*s,cy-12*s);
+  c.quadraticCurveTo(cx-24*s,cy+18*s,cx-16*s,cy+20*s);
+  c.lineTo(cx+16*s,cy+20*s);
+  c.quadraticCurveTo(cx+24*s,cy+18*s,cx+22*s,cy-12*s);
+  c.quadraticCurveTo(cx,cy-20*s,cx-22*s,cy-12*s);
+  c.closePath();
+  c.fillStyle='#a8db6a';c.fill();setOutline(c,2.5);c.stroke();
+  // eyes on bumps
+  eye(c,cx-10*s,cy-17*s,2.5*s);
+  eye(c,cx+10*s,cy-17*s,2.5*s);
+  // smile
+  c.beginPath();c.arc(cx,cy+6*s,7*s,.1,Math.PI-.1);
+  setOutline(c,2.2);c.stroke();
+  // blush
+  blush(c,cx-16*s,cy+6*s);blush(c,cx+16*s,cy+6*s);
+}
+
+// 3. BEAR — warm brown, round ears on top, big snout
+function drawBear(c,cx,cy,R){
+  const s=R/26;
+  // ears
+  c.beginPath();c.arc(cx-14*s,cy-18*s,8*s,0,Math.PI*2);c.fillStyle='#c07840';c.fill();setOutline(c,2.2);c.stroke();
+  c.beginPath();c.arc(cx+14*s,cy-18*s,8*s,0,Math.PI*2);c.fillStyle='#c07840';c.fill();setOutline(c,2.2);c.stroke();
+  // inner ear
+  c.beginPath();c.arc(cx-14*s,cy-18*s,5*s,0,Math.PI*2);c.fillStyle='#e8a870';c.fill();
+  c.beginPath();c.arc(cx+14*s,cy-18*s,5*s,0,Math.PI*2);c.fillStyle='#e8a870';c.fill();
+  // face
+  drawFaceBase(c,cx,cy+2*s,44*s,40*s,17*s,'#c88040');
+  // snout area (lighter oval)
+  c.beginPath();c.ellipse(cx,cy+8*s,13*s,10*s,0,0,Math.PI*2);c.fillStyle='#e8b880';c.fill();setOutline(c,2);c.stroke();
+  // eyes
+  eye(c,cx-10*s,cy-2*s,2.5*s);
+  eye(c,cx+10*s,cy-2*s,2.5*s);
+  // nose (inverted T shape)
+  c.beginPath();c.ellipse(cx,cy+5*s,4*s,3*s,0,0,Math.PI*2);c.fillStyle='#8a3010';c.fill();
+  // mouth line
+  c.beginPath();c.moveTo(cx,cy+8*s);c.lineTo(cx,cy+12*s);setOutline(c,2);c.stroke();
+  c.beginPath();c.moveTo(cx-5*s,cy+12*s);c.quadraticCurveTo(cx,cy+15*s,cx+5*s,cy+12*s);setOutline(c,2);c.stroke();
+  // blush
+  blush(c,cx-17*s,cy+5*s);blush(c,cx+17*s,cy+5*s);
+}
+
+// 4. DUCK — yellow chubby, orange beak, dot eyes
+function drawDuck(c,cx,cy,R){
+  const s=R/26;
+  // face (slightly taller top)
+  drawFaceBase(c,cx,cy+1*s,44*s,42*s,17*s,'#f8d860');
+  // beak (orange triangle/oval pointing right)
+  c.beginPath();
+  c.moveTo(cx+14*s,cy+4*s);
+  c.lineTo(cx+22*s,cy+2*s);
+  c.lineTo(cx+22*s,cy+8*s);
+  c.closePath();
+  c.fillStyle='#e87020';c.fill();setOutline(c,2);c.stroke();
+  // beak line
+  c.beginPath();c.moveTo(cx+14*s,cy+5*s);c.lineTo(cx+22*s,cy+5*s);setOutline(c,1.5);c.stroke();
+  // eyes
+  eye(c,cx-8*s,cy-4*s,2.5*s);
+  eye(c,cx+4*s,cy-6*s,2.5*s);
+  // blush
+  blush(c,cx-16*s,cy+5*s);blush(c,cx+8*s,cy+8*s);
+  // tuft on top
+  c.beginPath();c.moveTo(cx-2*s,cy-20*s);c.quadraticCurveTo(cx+2*s,cy-26*s,cx+6*s,cy-20*s);
+  setOutline(c,2.2);c.stroke();
+}
+
+// 5. DINOSAUR — light blue, spikes on side, happy smile
+function drawDino(c,cx,cy,R){
+  const s=R/26;
+  // spikes on right side
+  const spikeX=cx+20*s;
+  for(let i=0;i<4;i++){
+    const sy=cy-10*s+i*8*s;
+    c.beginPath();
+    c.moveTo(spikeX,sy);
+    c.lineTo(spikeX+10*s,sy-5*s);
+    c.lineTo(spikeX,sy+4*s);
+    c.closePath();
+    c.fillStyle='#5ab8d0';c.fill();setOutline(c,1.8);c.stroke();
+  }
+  // face
+  drawFaceBase(c,cx,cy+1*s,44*s,42*s,16*s,'#80cce0');
+  // eyes (small cute dots)
+  eye(c,cx-8*s,cy-4*s,2.5*s);
+  eye(c,cx+8*s,cy-4*s,2.5*s);
+  // smile (V shape / cute line)
+  c.beginPath();
+  c.moveTo(cx-7*s,cy+8*s);
+  c.lineTo(cx,cy+12*s);
+  c.lineTo(cx+7*s,cy+8*s);
+  setOutline(c,2.2);c.stroke();
+  // blush
+  blush(c,cx-16*s,cy+5*s);blush(c,cx+12*s,cy+5*s);
+}
+
+// 6. CHICK — peach/tan, tiny beak, hair tufts on top
+function drawChick(c,cx,cy,R){
+  const s=R/26;
+  // hair tufts (3 lines sticking up)
+  c.strokeStyle=OL;c.lineWidth=2.2;c.lineCap='round';
+  c.beginPath();c.moveTo(cx-4*s,cy-20*s);c.lineTo(cx-6*s,cy-27*s);c.stroke();
+  c.beginPath();c.moveTo(cx,cy-21*s);c.lineTo(cx,cy-28*s);c.stroke();
+  c.beginPath();c.moveTo(cx+4*s,cy-20*s);c.lineTo(cx+6*s,cy-27*s);c.stroke();
+  // face
+  drawFaceBase(c,cx,cy+1*s,44*s,42*s,17*s,'#f0c890');
+  // tiny beak (small horizontal oval)
+  c.beginPath();c.ellipse(cx,cy+8*s,4*s,2.5*s,0,0,Math.PI*2);c.fillStyle='#e07820';c.fill();setOutline(c,1.8);c.stroke();
+  c.beginPath();c.moveTo(cx-4*s,cy+8*s);c.lineTo(cx+4*s,cy+8*s);setOutline(c,1.5);c.stroke();
+  // eyes
+  eye(c,cx-8*s,cy-2*s,2.5*s);
+  eye(c,cx+8*s,cy-2*s,2.5*s);
+  // blush
+  blush(c,cx-16*s,cy+4*s);blush(c,cx+16*s,cy+4*s);
+}
+
+const CHARS=[
+  {label:'豬豬', draw:drawPig,   faceColor:'#f9c8d0'},
+  {label:'青蛙', draw:drawFrog,  faceColor:'#a8db6a'},
+  {label:'熊熊', draw:drawBear,  faceColor:'#c88040'},
+  {label:'小鴨', draw:drawDuck,  faceColor:'#f8d860'},
+  {label:'恐龍', draw:drawDino,  faceColor:'#80cce0'},
+  {label:'小雞', draw:drawChick, faceColor:'#f0c890'},
+];
+
+// ── State ─────────────────────────────────────────────────
+let totalSec=30*60, remSec=30*60;
+let running=false, timIv=null;
+let charIdx=0, bgIdx=0, sess=0, drag=false;
+let soundOn=true, alertActive=false, alertIv=null, alertTout=null;
+
+const canvas=document.getElementById('timerCanvas');
+const ctx=canvas.getContext('2d');
+const CW=320, CX=160, CY=160;
+const R=118, TK=16;
+// Handle radius — big enough to show the animal face
+const HR=28; // half-size of the animal face drawn on the handle
+
+function s2a(s,tot){return -Math.PI/2+2*Math.PI*(s/tot);}
+function a2s(a,tot){let n=((a+Math.PI/2)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);return Math.round(n/(2*Math.PI)*tot);}
+function fmt(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
+
+// ── Theme apply ───────────────────────────────────────────
+function applyTheme(){
+  const t=THEMES[bgIdx];
+  document.body.style.background=t.bg;
+  document.getElementById('timeTxt').style.color=t.txt;
+  document.getElementById('playBtn').style.background=t.ac;
+  document.getElementById('drawerTitle').style.color=t.ac;
+  document.querySelectorAll('#psRow .pill.on').forEach(p=>{p.style.background=t.ac;});
+  refreshDots();
+}
+
+// ── Draw ──────────────────────────────────────────────────
+function drawScene(){
+  const t=THEMES[bgIdx];
+  ctx.clearRect(0,0,CW,CW);
+
+  // ── ring track (plain, no animal inside) ──
+  ctx.beginPath();ctx.arc(CX,CY,R,0,Math.PI*2);
+  ctx.strokeStyle=t.ring;ctx.lineWidth=TK;ctx.stroke();
+
+  // ── remaining arc ──
+  if(remSec>0){
+    const sa=-Math.PI/2, ea=s2a(remSec,totalSec);
+    ctx.beginPath();ctx.arc(CX,CY,R,sa,ea);
+    ctx.strokeStyle=t.arc;ctx.lineWidth=TK;ctx.lineCap='round';ctx.stroke();
+    // start cap circle
+    const scx=CX+Math.cos(sa)*R, scy=CY+Math.sin(sa)*R;
+    ctx.beginPath();ctx.arc(scx,scy,TK/2-1,0,Math.PI*2);
+    ctx.fillStyle=t.arc;ctx.fill();
+  }
+
+  // ── minute tick marks ──
+  for(let i=0;i<60;i++){
+    const a=-Math.PI/2+2*Math.PI*(i/60);
+    const r0=R+TK/2+2, r1=R+TK/2+(i%5===0?9:4);
+    ctx.beginPath();
+    ctx.moveTo(CX+Math.cos(a)*r0, CY+Math.sin(a)*r0);
+    ctx.lineTo(CX+Math.cos(a)*r1, CY+Math.sin(a)*r1);
+    ctx.strokeStyle=t.arc+(i%5===0?'99':'33');
+    ctx.lineWidth=i%5===0?2:1;ctx.stroke();
+  }
+
+  // ── animal handle (draw animal face ON the drag point) ──
+  const da=s2a(Math.max(remSec,0),totalSec);
+  const hx=CX+Math.cos(da)*R;
+  const hy=CY+Math.sin(da)*R;
+
+  // white circle backing (so animal stands out from ring)
+  ctx.beginPath();ctx.arc(hx,hy,HR+4,0,Math.PI*2);
+  ctx.fillStyle='#ffffff';ctx.fill();
+  ctx.beginPath();ctx.arc(hx,hy,HR+4,0,Math.PI*2);
+  ctx.strokeStyle=t.arc;ctx.lineWidth=3;ctx.stroke();
+
+  // clip to circle for the animal face
+  ctx.save();
+  ctx.beginPath();ctx.arc(hx,hy,HR+3,0,Math.PI*2);ctx.clip();
+  // background colour of animal
+  ctx.fillStyle=CHARS[charIdx].faceColor;ctx.fill();
+  // draw the animal centred on (hx,hy) with radius HR
+  CHARS[charIdx].draw(ctx,hx,hy,HR);
+  ctx.restore();
+
+  // outer ring of handle
+  ctx.beginPath();ctx.arc(hx,hy,HR+4,0,Math.PI*2);
+  ctx.strokeStyle=OL;ctx.lineWidth=2.5;ctx.stroke();
+}
+
+// ── Preview canvas for settings grid ─────────────────────
+function makePreview(idx,size){
+  const cv=document.createElement('canvas');
+  cv.width=size;cv.height=size;
+  const c=cv.getContext('2d');
+  const r=size/2;
+  // background
+  c.beginPath();c.arc(r,r,r-1,0,Math.PI*2);
+  c.fillStyle=CHARS[idx].faceColor;c.fill();
+  // clip
+  c.save();c.beginPath();c.arc(r,r,r-1,0,Math.PI*2);c.clip();
+  CHARS[idx].draw(c,r,r,r-2);
+  c.restore();
+  // outline
+  c.beginPath();c.arc(r,r,r-1,0,Math.PI*2);
+  c.strokeStyle=OL;c.lineWidth=2.5;c.stroke();
+  return cv;
+}
+
+// ── Sound ─────────────────────────────────────────────────
+let audioCtx=null;
+function getAC(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx;}
+function beep(f,d,v){
+  if(!soundOn)return;
+  try{const ac=getAC(),o=ac.createOscillator(),g=ac.createGain();
+    o.connect(g);g.connect(ac.destination);o.type='sine';o.frequency.value=f;
+    g.gain.setValueAtTime(v||.3,ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);
+    o.start();o.stop(ac.currentTime+d);}catch(e){}
+}
+function playAlert(){beep(880,.15,.4);setTimeout(()=>beep(880,.15,.4),230);setTimeout(()=>beep(1100,.3,.5),480);}
+
+// ── Alert ─────────────────────────────────────────────────
+function stopAlert(){
+  alertActive=false;clearInterval(alertIv);clearTimeout(alertTout);alertIv=null;alertTout=null;
+  const el=document.getElementById('timeTxt');el.classList.remove('flash');
+  el.style.color=THEMES[bgIdx].txt;
+}
+function triggerAlert(){
+  if(alertActive)return;alertActive=true;
+  document.getElementById('timeTxt').classList.add('flash');
+  playAlert();
+  alertIv=setInterval(()=>{if(alertActive)playAlert();},1600);
+  alertTout=setTimeout(stopAlert,10000);
+}
+
+// ── Timer controls ────────────────────────────────────────
+function stopAll(){
+  clearInterval(timIv);timIv=null;running=false;
+  document.getElementById('playBtn').textContent='▶';stopAlert();
+}
+function startCountdown(){
+  timIv=setInterval(()=>{
+    if(remSec>0){remSec--;document.getElementById('timeTxt').textContent=fmt(remSec);drawScene();}
+    else{clearInterval(timIv);timIv=null;running=false;
+      document.getElementById('playBtn').textContent='▶';
+      sess=(sess+1)%4;refreshDots();triggerAlert();}
+  },1000);
+}
+function refreshDots(){
+  const ac=THEMES[bgIdx].ac;
+  document.querySelectorAll('#dotsRow .prog-dot').forEach((d,i)=>{
+    d.style.background=i<sess?ac:'#e8e0d8';
+  });
+}
+
+document.getElementById('playBtn').addEventListener('click',()=>{
+  if(running){stopAll();}
+  else{stopAlert();if(remSec===0)remSec=totalSec;running=true;
+    document.getElementById('playBtn').textContent='⏸';
+    document.getElementById('timeSub').textContent='Focus!';
+    startCountdown();}
+});
+document.getElementById('resetBtn').addEventListener('click',()=>{
+  stopAll();remSec=totalSec;
+  document.getElementById('timeSub').textContent='Drag to set';
+  document.getElementById('timeTxt').textContent=fmt(remSec);drawScene();
+});
+document.getElementById('skipBtn').addEventListener('click',()=>{
+  stopAll();remSec=0;document.getElementById('timeTxt').textContent=fmt(0);drawScene();
+});
+document.querySelectorAll('#psRow .pill').forEach(p=>{
+  p.addEventListener('click',()=>{
+    const ac=THEMES[bgIdx].ac;
+    document.querySelectorAll('#psRow .pill').forEach(x=>{x.classList.remove('on');x.style.background='';x.style.color='';});
+    p.classList.add('on');p.style.background=ac;p.style.color='#fff';
+    totalSec=parseInt(p.dataset.m)*60;remSec=totalSec;stopAll();
+    document.getElementById('timeSub').textContent='Drag to set';
+    document.getElementById('timeTxt').textContent=fmt(remSec);drawScene();
+  });
+});
+
+document.getElementById('sndBtn').addEventListener('click',()=>{
+  soundOn=!soundOn;const b=document.getElementById('sndBtn');
+  b.textContent=soundOn?'🔔':'🔕';b.classList.toggle('muted',!soundOn);
+  if(!soundOn)stopAlert();
+});
+
+// ── Ring drag ─────────────────────────────────────────────
+function evAngle(e){
+  const rect=document.getElementById('ringWrap').getBoundingClientRect();
+  const sx=rect.width/CW, sy=rect.height/CW;
+  const ex=(e.touches?e.touches[0].clientX:e.clientX)-rect.left;
+  const ey=(e.touches?e.touches[0].clientY:e.clientY)-rect.top;
+  return Math.atan2(ey/sy-CY, ex/sx-CX);
+}
+function nearHandle(e){
+  // Allow dragging anywhere near the ring area (generous zone)
+  const rect=document.getElementById('ringWrap').getBoundingClientRect();
+  const sx=rect.width/CW, sy=rect.height/CW;
+  const ex=(e.touches?e.touches[0].clientX:e.clientX)-rect.left;
+  const ey=(e.touches?e.touches[0].clientY:e.clientY)-rect.top;
+  const d=Math.hypot(ex/sx-CX, ey/sy-CY);
+  return d>R*0.45 && d<R+TK+HR+10;
+}
+const rw=document.getElementById('ringWrap');
+rw.addEventListener('mousedown',e=>{if(!running&&nearHandle(e))drag=true;});
+rw.addEventListener('touchstart',e=>{if(!running&&nearHandle(e)){drag=true;e.preventDefault();}},{passive:false});
+window.addEventListener('mousemove',e=>{
+  if(!drag)return;
+  let s=a2s(evAngle(e),totalSec);if(s<5)s=5;
+  remSec=s;document.getElementById('timeTxt').textContent=fmt(remSec);drawScene();
+});
+window.addEventListener('touchmove',e=>{
+  if(!drag)return;
+  let s=a2s(evAngle(e),totalSec);if(s<5)s=5;
+  remSec=s;document.getElementById('timeTxt').textContent=fmt(remSec);drawScene();
+  e.preventDefault();
+},{passive:false});
+window.addEventListener('mouseup',()=>drag=false);
+window.addEventListener('touchend',()=>drag=false);
+
+// ── Settings panel ────────────────────────────────────────
+document.getElementById('settBtn').addEventListener('click',()=>{
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('overlay').classList.add('open');
+});
+function closeDrawer(){
+  document.getElementById('drawer').classList.remove('open');
+  document.getElementById('overlay').classList.remove('open');
+}
+document.getElementById('closeBtn').addEventListener('click',closeDrawer);
+document.getElementById('overlay').addEventListener('click',closeDrawer);
+
+// Build character grid
+const cgEl=document.getElementById('charGrid');
+CHARS.forEach((ch,i)=>{
+  const btn=document.createElement('div');
+  btn.className='char-btn'+(i===0?' on':'');
+  if(i===0)btn.style.borderColor=THEMES[0].ac;
+  const prev=makePreview(i,56);
+  prev.style.borderRadius='50%';prev.style.width='56px';prev.style.height='56px';
+  const lb=document.createElement('span');lb.textContent=ch.label;
+  btn.appendChild(prev);btn.appendChild(lb);
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.char-btn').forEach(x=>{x.classList.remove('on');x.style.borderColor='';});
+    btn.classList.add('on');btn.style.borderColor=THEMES[bgIdx].ac;
+    charIdx=i;drawScene();
+  });
+  cgEl.appendChild(btn);
+});
+
+// Build background swatches
+const bgEl=document.getElementById('bgGrid');
+THEMES.forEach((t,i)=>{
+  const sw=document.createElement('div');
+  sw.className='bg-dot'+(i===0?' on':'');
+  sw.style.background=t.arc;
+  sw.addEventListener('click',()=>{
+    document.querySelectorAll('.bg-dot').forEach(x=>x.classList.remove('on'));
+    sw.classList.add('on');bgIdx=i;
+    applyTheme();drawScene();
+    document.querySelector('.char-btn.on').style.borderColor=THEMES[i].ac;
+    const ap=document.querySelector('#psRow .pill.on');
+    if(ap){ap.style.background=t.ac;ap.style.color='#fff';}
+  });
+  bgEl.appendChild(sw);
+});
+
+// ── Init ──────────────────────────────────────────────────
+applyTheme();
+document.getElementById('timeTxt').textContent=fmt(remSec);
+document.getElementById('playBtn').style.background=THEMES[0].ac;
+const fp=document.querySelector('#psRow .pill.on');
+if(fp){fp.style.background=THEMES[0].ac;fp.style.color='#fff';}
+drawScene();
+</script>
+</body>
+</html>
