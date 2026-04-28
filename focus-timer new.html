@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Focus Timer</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800;900&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#ede8f5;--ac:#8875cc;--txt:#5a4a8a}
+body{font-family:'Nunito',sans-serif;background:var(--bg);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:20px 16px 32px;transition:background .5s}
+.top-row{width:100%;max-width:480px;display:flex;justify-content:flex-end;gap:10px;margin-bottom:16px}
+.ico-btn{width:42px;height:42px;border-radius:12px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.08);color:#666;transition:.2s}
+.ico-btn:hover{background:rgba(0,0,0,.14)}
+.ico-btn svg{width:20px;height:20px;flex-shrink:0;pointer-events:none}
+.ico-btn.muted svg{stroke:#e05}
+.ico-btn.muted{background:rgba(220,0,50,.1)}
+.ring-wrap{position:relative;width:360px;height:360px;margin-bottom:10px;cursor:crosshair;user-select:none;touch-action:none}
+#timerCanvas{position:absolute;top:0;left:0;width:360px;height:360px}
+.time-overlay{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;z-index:10}
+.time-display{font-size:60px;font-weight:900;letter-spacing:-3px;line-height:1;color:var(--txt);transition:color .2s}
+.time-display.flash{animation:fl .4s infinite}
+@keyframes fl{0%,100%{opacity:1}50%{opacity:.06}}
+.time-label{font-size:11px;font-weight:700;letter-spacing:.16em;color:#aaa;margin-top:8px;text-transform:uppercase}
+.hint{font-size:10px;color:#bbb;font-weight:700;letter-spacing:.08em;margin-bottom:14px}
+.ps-row{display:flex;gap:12px;margin-bottom:20px}
+.pill{padding:10px 28px;border-radius:14px;border:none;font-family:'Nunito',sans-serif;font-size:14px;font-weight:800;cursor:pointer;transition:.2s;background:#d6cfea;color:#7a6aaa}
+.pill:hover{filter:brightness(.95)}
+.pill.on{background:var(--ac);color:#fff}
+.ctrl-row{display:flex;gap:14px;align-items:center;margin-bottom:16px}
+.cbtn{border-radius:50%;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:'Nunito',sans-serif;font-weight:800;transition:.15s}
+.cbtn:hover{filter:brightness(1.08)}
+.cbtn:active{transform:scale(.93)}
+.cbtn-sm{width:46px;height:46px;background:rgba(0,0,0,.08);color:#888}
+.cbtn-sm svg{width:20px;height:20px;pointer-events:none}
+.cbtn-main{width:66px;height:66px;color:#fff;background:var(--ac)}
+.cbtn-main svg{width:22px;height:22px;pointer-events:none}
+.dots-row{display:flex;gap:8px}
+.prog-dot{width:9px;height:9px;border-radius:50%;background:rgba(0,0,0,.12);transition:.3s}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:100;opacity:0;pointer-events:none;transition:opacity .25s}
+.overlay.open{opacity:1;pointer-events:all}
+.drawer{position:fixed;top:0;right:-320px;width:310px;height:100vh;background:#fff;z-index:200;overflow-y:auto;transition:right .3s cubic-bezier(.4,0,.2,1);padding:20px 16px 40px;box-shadow:-4px 0 24px rgba(0,0,0,.1)}
+.drawer.open{right:0}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;padding-bottom:14px;border-bottom:1px solid #f0ece6}
+.drawer-title{font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.xbtn{width:32px;height:32px;border-radius:50%;border:none;background:#f5f0ea;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#888}
+.xbtn svg{width:14px;height:14px;pointer-events:none}
+.sec-label{font-size:10px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#bbb;margin:18px 0 10px}
+.char-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.char-btn{border-radius:14px;border:3px solid #f0ece6;background:#faf8f5;cursor:pointer;padding:8px 4px 6px;display:flex;flex-direction:column;align-items:center;gap:5px;transition:.15s}
+.char-btn:hover{border-color:#ddd;background:#fff}
+.char-btn.on{background:#fff}
+.char-btn span{font-size:9px;font-weight:800;color:#aaa;letter-spacing:.04em}
+.bg-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.bg-dot{width:100%;aspect-ratio:1;border-radius:50%;cursor:pointer;border:3px solid transparent;transition:.15s}
+.bg-dot.on{border-color:#333;transform:scale(1.1)}
+</style>
+</head>
+<body>
+<div class="top-row">
+  <!-- Sound button: bell SVG -->
+  <button class="ico-btn" id="sndBtn" title="聲音">
+    <svg id="sndIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+      <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+    </svg>
+  </button>
+  <!-- Settings button: gear SVG -->
+  <button class="ico-btn" id="settBtn" title="設定">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    </svg>
+  </button>
+</div>
+
+<div class="ring-wrap" id="ringWrap">
+  <canvas id="timerCanvas" width="360" height="360"></canvas>
+  <div class="time-overlay">
+    <div class="time-display" id="timeTxt">30:00</div>
+    <div class="time-label" id="timeSub">Drag to set</div>
+  </div>
+</div>
+<div class="hint">☝ Drag the character to set time</div>
+<div class="ps-row" id="psRow">
+  <button class="pill on" data-m="30">30 min</button>
+  <button class="pill" data-m="60">1 hr</button>
+</div>
+<div class="ctrl-row">
+  <!-- Reset: rotate-ccw SVG -->
+  <button class="cbtn cbtn-sm" id="resetBtn" title="重置">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="1 4 1 10 7 10"/>
+      <path d="M3.51 15a9 9 0 1 0 .49-4.51"/>
+    </svg>
+  </button>
+  <!-- Play/Pause: triangle SVG (swapped by JS) -->
+  <button class="cbtn cbtn-main" id="playBtn" title="開始">
+    <svg id="playIcon" viewBox="0 0 24 24" fill="white" stroke="none">
+      <polygon points="5,3 19,12 5,21"/>
+    </svg>
+  </button>
+  <!-- Skip: forward SVG -->
+  <button class="cbtn cbtn-sm" id="skipBtn" title="跳過">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="5 4 15 12 5 20" fill="currentColor" stroke="none"/>
+      <line x1="19" y1="5" x2="19" y2="19"/>
+    </svg>
+  </button>
+</div>
+<div class="dots-row" id="dotsRow">
+  <div class="prog-dot"></div><div class="prog-dot"></div>
+  <div class="prog-dot"></div><div class="prog-dot"></div>
+</div>
+
+<div class="overlay" id="overlay"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-head">
+    <div class="drawer-title" id="drawerTitle">Settings</div>
+    <button class="xbtn" id="closeBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
+  <div class="sec-label">Character</div>
+  <div class="char-grid" id="charGrid"></div>
+  <div class="sec-label">Background</div>
+  <div class="bg-grid" id="bgGrid"></div>
+</div>
+
+<script>
+// ── Themes ────────────────────────────────────────────────
+const THEMES=[
+  {bg:'#ede8f5',face:'#f0eaf8',ring:'#c8b8e8',arc:'#8875cc',txt:'#5a4080',ac:'#8875cc'},
+  {bg:'#fde8e8',face:'#fff0f0',ring:'#f8c8c8',arc:'#e87070',txt:'#b03030',ac:'#e87070'},
+  {bg:'#e8f5e9',face:'#f0faf0',ring:'#b8e0bc',arc:'#50b060',txt:'#2e7d32',ac:'#50b060'},
+  {bg:'#e8f4fd',face:'#f0f8ff',ring:'#aed6f1',arc:'#3498db',txt:'#1a5276',ac:'#3498db'},
+  {bg:'#fef9e7',face:'#fffdf0',ring:'#f7dc6f',arc:'#e6ac00',txt:'#8a5a00',ac:'#e6ac00'},
+  {bg:'#fce4ec',face:'#fff0f5',ring:'#f8bbd0',arc:'#e91e8c',txt:'#880e4f',ac:'#e91e8c'},
+  {bg:'#e0f7fa',face:'#f0fbfc',ring:'#80deea',arc:'#00838f',txt:'#006064',ac:'#00838f'},
+  {bg:'#f1f8e9',face:'#f6fdf0',ring:'#c5e1a5',arc:'#7cb342',txt:'#33691e',ac:'#7cb342'},
+];
+
+// ── Drawing helpers ────────────────────────────────────────
+const OL='#2a1808';
+function ol(c,w){c.strokeStyle=OL;c.lineWidth=w;c.lineJoin='round';c.lineCap='round';}
+function circ(c,x,y,r,fill,lw){
+  c.beginPath();c.arc(x,y,r,0,Math.PI*2);
+  if(fill){c.fillStyle=fill;c.fill();}
+  if(lw){ol(c,lw);c.stroke();}
+}
+function ell(c,x,y,rx,ry,rot,fill,lw){
+  c.beginPath();c.ellipse(x,y,rx,ry,rot||0,0,Math.PI*2);
+  if(fill){c.fillStyle=fill;c.fill();}
+  if(lw){ol(c,lw);c.stroke();}
+}
+function blush(c,x,y,rx,ry){
+  c.save();c.globalAlpha=.55;
+  c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+  c.fillStyle='#f4a0a8';c.fill();
+  c.restore();
+}
+function eye(c,x,y,r){circ(c,x,y,r,OL,0);}
+
+// ════════════════════════════════════════════════════════
+// 8 CHARACTERS  — each draw(ctx, cx, cy, sz)
+// NO white circle backing — silhouette floats on ring
+// Reference: cute minimal style from user image
+// ════════════════════════════════════════════════════════
+
+// 1. PIG — pink, wide round face, snout, small ears
+function drawPig(c,cx,cy,sz){
+  const s=sz/22;
+  // ears
+  ell(c,cx-10*s,cy-18*s,6*s,5*s,0,'#f9b8cc',2);
+  ell(c,cx+10*s,cy-18*s,6*s,5*s,0,'#f9b8cc',2);
+  ell(c,cx-10*s,cy-18*s,3.5*s,3*s,0,'#ffcce0',0);
+  ell(c,cx+10*s,cy-18*s,3.5*s,3*s,0,'#ffcce0',0);
+  // face
+  circ(c,cx,cy,21*s,'#ffccd8',2.5);
+  // snout
+  ell(c,cx,cy+8*s,11*s,8*s,0,'#f4a0b8',2.2);
+  ell(c,cx-4*s,cy+8*s,2.5*s,2*s,.1,OL,0);
+  ell(c,cx+4*s,cy+8*s,2.5*s,2*s,-.1,OL,0);
+  eye(c,cx-8*s,cy-2*s,2.5*s);
+  eye(c,cx+8*s,cy-2*s,2.5*s);
+  blush(c,cx-15*s,cy+3*s,5*s,3.5*s);
+  blush(c,cx+15*s,cy+3*s,5*s,3.5*s);
+}
+
+// 2. FOX — orange, pointed ears, white muzzle, narrow snout
+function drawFox(c,cx,cy,sz){
+  const s=sz/22;
+  // pointed ears
+  c.beginPath();c.moveTo(cx-16*s,cy-8*s);c.lineTo(cx-9*s,cy-26*s);c.lineTo(cx-2*s,cy-12*s);c.closePath();
+  c.fillStyle='#e8820a';c.fill();ol(c,2.2);c.stroke();
+  c.beginPath();c.moveTo(cx+2*s,cy-12*s);c.lineTo(cx+9*s,cy-26*s);c.lineTo(cx+16*s,cy-8*s);c.closePath();
+  c.fillStyle='#e8820a';c.fill();ol(c,2.2);c.stroke();
+  // inner ear
+  c.beginPath();c.moveTo(cx-13*s,cy-10*s);c.lineTo(cx-9*s,cy-21*s);c.lineTo(cx-5*s,cy-12*s);c.closePath();
+  c.fillStyle='#f8a8c8';c.fill();
+  c.beginPath();c.moveTo(cx+5*s,cy-12*s);c.lineTo(cx+9*s,cy-21*s);c.lineTo(cx+13*s,cy-10*s);c.closePath();
+  c.fillStyle='#f8a8c8';c.fill();
+  // face
+  circ(c,cx,cy-1*s,20*s,'#e8820a',2.5);
+  // white muzzle patch
+  ell(c,cx,cy+7*s,12*s,10*s,0,'#fff5e0',2);
+  // eyes (slanted, fox style — two narrow ovals)
+  c.save();
+  c.translate(cx-8*s,cy-5*s);c.rotate(-.25);
+  ell(c,0,0,4*s,2.5*s,0,'#111',0);
+  c.restore();
+  c.save();
+  c.translate(cx+8*s,cy-5*s);c.rotate(.25);
+  ell(c,0,0,4*s,2.5*s,0,'#111',0);
+  c.restore();
+  // nose (small dark triangle)
+  c.beginPath();c.moveTo(cx,cy+2*s);c.lineTo(cx-3*s,cy+6*s);c.lineTo(cx+3*s,cy+6*s);c.closePath();
+  c.fillStyle='#5a1a00';c.fill();
+  blush(c,cx-15*s,cy+4*s,4.5*s,3*s);
+  blush(c,cx+15*s,cy+4*s,4.5*s,3*s);
+}
+
+// 3. RABBIT — white, long upright ears, pink inner ear, small pink nose
+function drawRabbit(c,cx,cy,sz){
+  const s=sz/22;
+  // long ears (upright)
+  ell(c,cx-8*s,cy-24*s,5.5*s,13*s,-.08,'#f0eeec',2.2);
+  ell(c,cx+8*s,cy-24*s,5.5*s,13*s,.08,'#f0eeec',2.2);
+  ell(c,cx-8*s,cy-24*s,3*s,9*s,-.08,'#f4b8c8',0);
+  ell(c,cx+8*s,cy-24*s,3*s,9*s,.08,'#f4b8c8',0);
+  // face
+  circ(c,cx,cy,21*s,'#f8f4f0',2.5);
+  // eyes (dark brown, cute)
+  circ(c,cx-8*s,cy-3*s,3.5*s,'#3a1a0a',0);
+  circ(c,cx+8*s,cy-3*s,3.5*s,'#3a1a0a',0);
+  circ(c,cx-7*s,cy-4*s,1.2*s,'#fff',0);// eye shine
+  circ(c,cx+9*s,cy-4*s,1.2*s,'#fff',0);
+  // nose (small pink)
+  ell(c,cx,cy+5*s,3*s,2*s,0,'#f4a0b0',0);
+  // smile
+  c.beginPath();c.moveTo(cx-4*s,cy+8*s);c.quadraticCurveTo(cx,cy+11*s,cx+4*s,cy+8*s);ol(c,1.8);c.stroke();
+  blush(c,cx-14*s,cy+5*s,5*s,3.5*s);
+  blush(c,cx+14*s,cy+5*s,5*s,3.5*s);
+}
+
+// 4. BEAR — warm brown, round ears, beige snout, inverted-T nose
+function drawBear(c,cx,cy,sz){
+  const s=sz/22;
+  circ(c,cx-14*s,cy-16*s,8*s,'#b87030',2.2);
+  circ(c,cx+14*s,cy-16*s,8*s,'#b87030',2.2);
+  circ(c,cx-14*s,cy-16*s,5*s,'#d89858',0);
+  circ(c,cx+14*s,cy-16*s,5*s,'#d89858',0);
+  circ(c,cx,cy,21*s,'#c08040',2.5);
+  ell(c,cx,cy+8*s,13*s,9*s,0,'#e0b070',2);
+  ell(c,cx,cy+4*s,4*s,3*s,0,'#7a3010',0);
+  c.beginPath();c.moveTo(cx,cy+7*s);c.lineTo(cx,cy+12*s);ol(c,2);c.stroke();
+  c.beginPath();c.moveTo(cx-5*s,cy+12*s);c.quadraticCurveTo(cx,cy+16*s,cx+5*s,cy+12*s);ol(c,2);c.stroke();
+  eye(c,cx-9*s,cy-1*s,2.5*s);eye(c,cx+9*s,cy-1*s,2.5*s);
+  blush(c,cx-17*s,cy+6*s,5*s,3.5*s);blush(c,cx+17*s,cy+6*s,5*s,3.5*s);
+}
+
+// 5. SQUIRREL — tan/brown, big fluffy tail up, round cheek pouches, small ears
+function drawSquirrel(c,cx,cy,sz){
+  const s=sz/22;
+  // BIG fluffy tail behind (drawn first so face is on top)
+  c.beginPath();
+  c.moveTo(cx+6*s,cy+14*s);
+  c.bezierCurveTo(cx+30*s,cy+14*s,cx+30*s,cy-14*s,cx+18*s,cy-18*s);
+  c.bezierCurveTo(cx+10*s,cy-20*s,cx+4*s,cy-14*s,cx+8*s,cy-8*s);
+  c.fillStyle='#c07030';c.fill();ol(c,2.2);c.stroke();
+  // tail highlight
+  c.beginPath();
+  c.moveTo(cx+10*s,cy+10*s);
+  c.bezierCurveTo(cx+26*s,cy+8*s,cx+26*s,cy-10*s,cx+17*s,cy-14*s);
+  c.fillStyle='#e8a060';c.fill();
+  // small round ears
+  circ(c,cx-12*s,cy-16*s,7*s,'#c07030',2);
+  circ(c,cx+4*s,cy-18*s,7*s,'#c07030',2);
+  circ(c,cx-12*s,cy-16*s,4*s,'#e8a060',0);
+  circ(c,cx+4*s,cy-18*s,4*s,'#e8a060',0);
+  // face (round)
+  circ(c,cx-1*s,cy,21*s,'#d49050',2.5);
+  // big cheek pouches
+  circ(c,cx-13*s,cy+6*s,8*s,'#e8b070',2);
+  circ(c,cx+11*s,cy+6*s,8*s,'#e8b070',2);
+  // muzzle
+  ell(c,cx,cy+8*s,8*s,6*s,0,'#e8b878',1.8);
+  // nose
+  ell(c,cx,cy+5*s,3*s,2.5*s,0,'#7a3010',0);
+  eye(c,cx-8*s,cy-2*s,2.5*s);eye(c,cx+6*s,cy-2*s,2.5*s);
+  blush(c,cx-16*s,cy+2*s,4*s,3*s);blush(c,cx+14*s,cy+2*s,4*s,3*s);
+}
+
+// 6. PENGUIN — black head, white face patch, grey body, orange beak & feet
+function drawPenguin(c,cx,cy,sz){
+  const s=sz/22;
+  // grey fluffy body
+  ell(c,cx,cy+10*s,17*s,20*s,0,'#c0c8d0',2.5);
+  // white belly
+  ell(c,cx,cy+12*s,11*s,15*s,0,'#f0f4f8',0);
+  // black head
+  circ(c,cx,cy-8*s,18*s,'#2a2a3a',2.5);
+  // white face patch (oval, lower half of head)
+  ell(c,cx,cy-4*s,12*s,10*s,0,'#f0f4f8',0);
+  // orange beak
+  c.beginPath();c.moveTo(cx-4*s,cy-6*s);c.lineTo(cx+4*s,cy-6*s);c.lineTo(cx,cy-1*s);c.closePath();
+  c.fillStyle='#e87820';c.fill();ol(c,1.8);c.stroke();
+  // eyes (white + pupil)
+  circ(c,cx-6*s,cy-12*s,3.5*s,'#fff',1.5);
+  circ(c,cx-6*s,cy-12*s,2*s,'#111',0);
+  circ(c,cx-5*s,cy-13*s,.8*s,'#fff',0);
+  circ(c,cx+6*s,cy-12*s,3.5*s,'#fff',1.5);
+  circ(c,cx+6*s,cy-12*s,2*s,'#111',0);
+  circ(c,cx+7*s,cy-13*s,.8*s,'#fff',0);
+  // wings (black flippers on sides of body)
+  ell(c,cx-16*s,cy+8*s,5*s,11*s,.2,'#2a2a3a',2);
+  ell(c,cx+16*s,cy+8*s,5*s,11*s,-.2,'#2a2a3a',2);
+  // orange feet
+  ell(c,cx-7*s,cy+24*s,6*s,3*s,-.2,'#e87820',2);
+  ell(c,cx+7*s,cy+24*s,6*s,3*s,.2,'#e87820',2);
+  blush(c,cx-10*s,cy-3*s,4*s,3*s);blush(c,cx+10*s,cy-3*s,4*s,3*s);
+}
+
+// 7. TURTLE — green domed shell, small head, 4 flippers
+function drawTurtle(c,cx,cy,sz){
+  const s=sz/22;
+  // 4 flippers first (behind shell)
+  c.fillStyle='#5aaa38';
+  ell(c,cx-16*s,cy-8*s,7*s,4.5*s,.5,'#5aaa38',2);
+  ell(c,cx+16*s,cy-8*s,7*s,4.5*s,-.5,'#5aaa38',2);
+  ell(c,cx-14*s,cy+10*s,6*s,4*s,.8,'#5aaa38',2);
+  ell(c,cx+14*s,cy+10*s,6*s,4*s,-.8,'#5aaa38',2);
+  // shell dome
+  c.beginPath();c.ellipse(cx,cy,20*s,17*s,0,Math.PI,0); // top dome
+  c.fillStyle='#3a8020';c.fill();ol(c,2.5);c.stroke();
+  // flat shell base
+  ell(c,cx,cy+2*s,20*s,5*s,0,'#3a8020',2.5);
+  // shell highlight patches
+  ell(c,cx,cy-8*s,8*s,6*s,0,'#68cc40',0);
+  ell(c,cx-10*s,cy-2*s,5*s,4*s,.3,'#68cc40',0);
+  ell(c,cx+10*s,cy-2*s,5*s,4*s,-.3,'#68cc40',0);
+  ell(c,cx-5*s,cy+4*s,4*s,3*s,.1,'#68cc40',0);
+  ell(c,cx+5*s,cy+4*s,4*s,3*s,-.1,'#68cc40',0);
+  // head (peeking right)
+  circ(c,cx+18*s,cy-10*s,8*s,'#5aaa38',2.2);
+  eye(c,cx+21*s,cy-13*s,2*s);
+  // cute smile
+  c.beginPath();c.arc(cx+18*s,cy-8*s,4*s,.1,Math.PI-.1);ol(c,1.8);c.stroke();
+  blush(c,cx+14*s,cy-9*s,3.5*s,2.5*s);
+}
+
+// 8. DOLPHIN — light blue, jumping arc shape, white belly, fin
+function drawDolphin(c,cx,cy,sz){
+  const s=sz/22;
+  // main body (horizontal oval, slightly tilted)
+  c.save();c.translate(cx,cy);c.rotate(-.35);
+  ell(c,0,0,22*s,11*s,0,'#70c8f0',2.5);
+  // white belly stripe
+  ell(c,0,4*s,14*s,6*s,0,'#e8f8ff',0);
+  c.restore();
+  // tail fin (bottom-right, fluked)
+  c.save();c.translate(cx+18*s,cy+14*s);c.rotate(.5);
+  c.beginPath();c.moveTo(0,0);c.lineTo(-8*s,-6*s);c.lineTo(-6*s,-2*s);c.lineTo(-2*s,-8*s);c.lineTo(4*s,-2*s);c.closePath();
+  c.fillStyle='#50a8d8';c.fill();ol(c,1.8);c.stroke();
+  c.restore();
+  // dorsal fin (top)
+  c.save();c.translate(cx+2*s,cy-16*s);c.rotate(-.2);
+  c.beginPath();c.moveTo(0,0);c.lineTo(-4*s,-12*s);c.lineTo(6*s,0);c.closePath();
+  c.fillStyle='#50a8d8';c.fill();ol(c,1.8);c.stroke();
+  c.restore();
+  // eye
+  circ(c,cx-8*s,cy-6*s,3.5*s,'#fff',1.5);
+  circ(c,cx-8*s,cy-6*s,2*s,'#1a3a5a',0);
+  circ(c,cx-7*s,cy-7*s,.8*s,'#fff',0);
+  // snout tip
+  c.beginPath();c.moveTo(cx-22*s,cy+2*s);c.lineTo(cx-28*s,cy-2*s);ol(c,3*s);c.stroke();
+  // smile line
+  c.beginPath();c.arc(cx-18*s,cy+2*s,7*s,.1,Math.PI-.2);ol(c,2);c.stroke();
+  blush(c,cx-14*s,cy+1*s,4*s,3*s);
+}
+
+const CHARS=[
+  {label:'粉豬豬',draw:drawPig},
+  {label:'橘狐狸',draw:drawFox},
+  {label:'白兔兔',draw:drawRabbit},
+  {label:'棕小熊',draw:drawBear},
+  {label:'米松鼠',draw:drawSquirrel},
+  {label:'企 鵝',draw:drawPenguin},
+  {label:'綠烏龜',draw:drawTurtle},
+  {label:'藍海豚',draw:drawDolphin},
+];
+
+// ── State ─────────────────────────────────────────────────
+let totalSec=30*60,remSec=30*60;
+let running=false,timIv=null;
+let charIdx=0,bgIdx=0,sess=0,drag=false;
+let soundOn=true,alertActive=false,alertIv=null,alertTout=null;
+
+const canvas=document.getElementById('timerCanvas');
+const ctx=canvas.getContext('2d');
+const CW=360,CX=180,CY=180;
+const R=138,TK=20;
+const HR=22; // animal radius on handle
+
+function s2a(s,tot){return -Math.PI/2+2*Math.PI*(s/tot);}
+function a2s(a,tot){let n=((a+Math.PI/2)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);return Math.round(n/(2*Math.PI)*tot);}
+function fmt(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
+function getTheme(){return THEMES[bgIdx];}
+
+function applyTheme(){
+  const t=getTheme();
+  document.documentElement.style.setProperty('--bg',t.bg);
+  document.documentElement.style.setProperty('--ac',t.ac);
+  document.documentElement.style.setProperty('--txt',t.txt);
+  document.body.style.background=t.bg;
+  document.getElementById('timeTxt').style.color=t.txt;
+  document.getElementById('playBtn').style.background=t.ac;
+  document.getElementById('drawerTitle').style.color=t.ac;
+  document.querySelectorAll('.pill.on').forEach(p=>p.style.background=t.ac);
+  document.querySelector('.cbtn-main').style.background=t.ac;
+  refreshDots();
+}
+
+// ── Draw ──────────────────────────────────────────────────
+function drawScene(){
+  const t=getTheme();
+  ctx.clearRect(0,0,CW,CW);
+
+  // clock face
+  circ(ctx,CX,CY,R-TK/2-2,t.face,0);
+
+  // ring track
+  ctx.beginPath();ctx.arc(CX,CY,R,0,Math.PI*2);
+  ctx.strokeStyle=t.ring;ctx.lineWidth=TK;ctx.stroke();
+
+  // remaining arc
+  if(remSec>0){
+    const sa=-Math.PI/2,ea=s2a(remSec,totalSec);
+    ctx.beginPath();ctx.arc(CX,CY,R,sa,ea);
+    ctx.strokeStyle=t.arc;ctx.lineWidth=TK;ctx.lineCap='round';ctx.stroke();
+    ctx.beginPath();ctx.arc(CX+Math.cos(sa)*R,CY+Math.sin(sa)*R,TK/2-1,0,Math.PI*2);
+    ctx.fillStyle=t.arc;ctx.fill();
+  }
+
+  // tick marks
+  for(let i=0;i<12;i++){
+    const a=-Math.PI/2+2*Math.PI*(i/12);
+    ctx.beginPath();
+    ctx.moveTo(CX+Math.cos(a)*(R-TK/2-8),CY+Math.sin(a)*(R-TK/2-8));
+    ctx.lineTo(CX+Math.cos(a)*(R-TK/2-24),CY+Math.sin(a)*(R-TK/2-24));
+    ctx.strokeStyle=t.ring;ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke();
+  }
+  for(let i=0;i<60;i++){
+    if(i%5===0)continue;
+    const a=-Math.PI/2+2*Math.PI*(i/60);
+    ctx.beginPath();
+    ctx.moveTo(CX+Math.cos(a)*(R-TK/2-8),CY+Math.sin(a)*(R-TK/2-8));
+    ctx.lineTo(CX+Math.cos(a)*(R-TK/2-18),CY+Math.sin(a)*(R-TK/2-18));
+    ctx.strokeStyle=t.ring;ctx.lineWidth=2;ctx.lineCap='round';ctx.stroke();
+  }
+
+  // ANIMAL on handle — NO white circle, floats directly on ring
+  const da=s2a(Math.max(remSec,0),totalSec);
+  const hx=CX+Math.cos(da)*R;
+  const hy=CY+Math.sin(da)*R;
+  ctx.save();
+  CHARS[charIdx].draw(ctx,hx,hy,HR);
+  ctx.restore();
+}
+
+// ── Preview canvas ────────────────────────────────────────
+function makePreview(idx,size){
+  const cv=document.createElement('canvas');
+  cv.width=size;cv.height=size;
+  const c=cv.getContext('2d');
+  c.fillStyle='#f8f5f0';
+  c.beginPath();c.arc(size/2,size/2,size/2,0,Math.PI*2);c.fill();
+  c.save();
+  CHARS[idx].draw(c,size/2,size/2,size/2-4);
+  c.restore();
+  return cv;
+}
+
+// ── Sound ─────────────────────────────────────────────────
+let audioCtx=null;
+function getAC(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx;}
+function beep(f,d,v){
+  if(!soundOn)return;
+  try{const ac=getAC(),o=ac.createOscillator(),g=ac.createGain();
+    o.connect(g);g.connect(ac.destination);o.type='sine';o.frequency.value=f;
+    g.gain.setValueAtTime(v||.3,ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);
+    o.start();o.stop(ac.currentTime+d);}catch(e){}
+}
+function playAlert(){beep(880,.15,.4);setTimeout(()=>beep(880,.15,.4),230);setTimeout(()=>beep(1100,.3,.5),480);}
+function stopAlert(){
+  alertActive=false;clearInterval(alertIv);clearTimeout(alertTout);alertIv=null;alertTout=null;
+  const el=document.getElementById('timeTxt');el.classList.remove('flash');
+  el.style.color=getTheme().txt;
+}
+function triggerAlert(){
+  if(alertActive)return;alertActive=true;
+  document.getElementById('timeTxt').classList.add('flash');
+  playAlert();
+  alertIv=setInterval(()=>{if(alertActive)playAlert();},1600);
+  alertTout=setTimeout(stopAlert,10000);
+}
+
+// ── Timer ─────────────────────────────────────────────────
+function stopAll(){
+  clearInterval(timIv);timIv=null;running=false;
+  // revert play button to triangle
+  document.getElementById('playIcon').innerHTML='<polygon points="5,3 19,12 5,21"/>';
+  stopAlert();
+}
+function startCountdown(){
+  timIv=setInterval(()=>{
+    if(remSec>0){remSec--;document.getElementById('timeTxt').textContent=fmt(remSec);drawScene();}
+    else{clearInterval(timIv);timIv=null;running=false;
+      document.getElementById('playIcon').innerHTML='<polygon points="5,3 19,12 5,21"/>';
+      sess=(sess+1)%4;refreshDots();triggerAlert();}
+  },1000);
+}
+function refreshDots(){
+  const ac=getTheme().ac;
+  document.querySelectorAll('#dotsRow .prog-dot').forEach((d,i)=>{
+    d.style.background=i<sess?ac:'rgba(0,0,0,.12)';
+  });
+}
+
+// Controls
+document.getElementById('playBtn').addEventListener('click',()=>{
+  if(running){
+    stopAll();
+  } else {
+    stopAlert();if(remSec===0)remSec=totalSec;running=true;
+    // swap to pause icon
+    document.getElementById('playIcon').setAttribute('fill','none');
+    document.getElementById('playIcon').setAttribute('stroke','white');
+    document.getElementById('playIcon').setAttribute('stroke-width','2.5');
+    document.getElementById('playIcon').setAttribute('stroke-linecap','round');
+    document.getElementById('playIcon').innerHTML='<line x1="6" y1="4" x2="6" y2="20"/><line x1="18" y1="4" x2="18" y2="20"/>';
+    document.getElementById('timeSub').textContent='Focus!';
+    startCountdown();
+  }
+});
+document.getElementById('resetBtn').addEventListener('click',()=>{
+  stopAll();remSec=totalSec;
+  document.getElementById('timeSub').textContent='Drag to set';
+  document.getElementById('timeTxt').textContent=fmt(remSec);drawScene();
+});
+document.getElementById('skipBtn').addEventListener('click',()=>{
+  stopAll();remSec=0;document.getElementById('timeTxt').textContent=fmt(0);drawScene();
+});
+document.querySelectorAll('#psRow .pill').forEach(p=>{
+  p.addEventListener('click',()=>{
+    document.querySelectorAll('#psRow .pill').forEach(x=>{x.classList.remove('on');x.style.background='';x.style.color='';});
+    p.classList.add('on');p.style.background=getTheme().ac;p.style.color='#fff';
+    totalSec=parseInt(p.dataset.m)*60;remSec=totalSec;stopAll();
+    document.getElementById('timeSub').textContent='Drag to set';
+    document.getElementById('timeTxt').textContent=fmt(remSec);drawScene();
+  });
+});
+
+// Sound toggle — swap bell icon
+document.getElementById('sndBtn').addEventListener('click',()=>{
+  soundOn=!soundOn;
+  const icon=document.getElementById('sndIcon');
+  if(soundOn){
+    icon.innerHTML=`<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>`;
+    icon.setAttribute('stroke','currentColor');
+  } else {
+    icon.innerHTML=`<line x1="1" y1="1" x2="23" y2="23"/><path d="M17 17H3s3-2 3-9a6 6 0 0 1 .1-1M9 9a3 3 0 0 0 5.12 2.12"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>`;
+    icon.setAttribute('stroke','#e05');
+  }
+  document.getElementById('sndBtn').classList.toggle('muted',!soundOn);
+  if(!soundOn)stopAlert();
+});
+
+// Ring drag
+function evAngle(e){
+  const rect=document.getElementById('ringWrap').getBoundingClientRect();
+  const sx=rect.width/CW,sy=rect.height/CW;
+  return Math.atan2((e.touches?e.touches[0].clientY:e.clientY)-rect.top-rect.height/2,
+                    (e.touches?e.touches[0].clientX:e.clientX)-rect.left-rect.width/2);
+}
+function nearRing(e){
+  const rect=document.getElementById('ringWrap').getBoundingClientRect();
+  const ex=(e.touches?e.touches[0].clientX:e.clientX)-rect.left;
+  const ey=(e.touches?e.touches[0].clientY:e.clientY)-rect.top;
+  const sx=rect.width/CW,sy=rect.height/CW;
+  const d=Math.hypot(ex/sx-CX,ey/sy-CY);
+  return d>R*0.44&&d<R+TK+HR+14;
+}
+const rw=document.getElementById('ringWrap');
+rw.addEventListener('mousedown',e=>{if(!running&&nearRing(e))drag=true;});
+rw.addEventListener('touchstart',e=>{if(!running&&nearRing(e)){drag=true;e.preventDefault();}},{passive:false});
+window.addEventListener('mousemove',e=>{if(!drag)return;let s=a2s(evAngle(e),totalSec);if(s<5)s=5;remSec=s;document.getElementById('timeTxt').textContent=fmt(remSec);drawScene();});
+window.addEventListener('touchmove',e=>{if(!drag)return;let s=a2s(evAngle(e),totalSec);if(s<5)s=5;remSec=s;document.getElementById('timeTxt').textContent=fmt(remSec);drawScene();e.preventDefault();},{passive:false});
+window.addEventListener('mouseup',()=>drag=false);
+window.addEventListener('touchend',()=>drag=false);
+
+// Settings
+document.getElementById('settBtn').addEventListener('click',()=>{document.getElementById('drawer').classList.add('open');document.getElementById('overlay').classList.add('open');});
+function closeDrawer(){document.getElementById('drawer').classList.remove('open');document.getElementById('overlay').classList.remove('open');}
+document.getElementById('closeBtn').addEventListener('click',closeDrawer);
+document.getElementById('overlay').addEventListener('click',closeDrawer);
+
+// Build character grid
+const cgEl=document.getElementById('charGrid');
+CHARS.forEach((ch,i)=>{
+  const btn=document.createElement('div');
+  btn.className='char-btn'+(i===0?' on':'');
+  if(i===0)btn.style.borderColor=THEMES[0].ac;
+  const prev=makePreview(i,54);
+  prev.style.borderRadius='50%';prev.style.width='54px';prev.style.height='54px';
+  const lb=document.createElement('span');lb.textContent=ch.label;
+  btn.appendChild(prev);btn.appendChild(lb);
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.char-btn').forEach(x=>{x.classList.remove('on');x.style.borderColor='';});
+    btn.classList.add('on');btn.style.borderColor=getTheme().ac;
+    charIdx=i;drawScene();
+  });
+  cgEl.appendChild(btn);
+});
+
+// Build theme swatches
+const bgEl=document.getElementById('bgGrid');
+THEMES.forEach((t,i)=>{
+  const sw=document.createElement('div');
+  sw.className='bg-dot'+(i===0?' on':'');
+  sw.style.background=t.arc;
+  sw.addEventListener('click',()=>{
+    document.querySelectorAll('.bg-dot').forEach(x=>x.classList.remove('on'));
+    sw.classList.add('on');bgIdx=i;applyTheme();drawScene();
+    const ab=document.querySelector('.char-btn.on');if(ab)ab.style.borderColor=t.ac;
+    const ap=document.querySelector('#psRow .pill.on');if(ap){ap.style.background=t.ac;ap.style.color='#fff';}
+  });
+  bgEl.appendChild(sw);
+});
+
+// Init
+applyTheme();
+document.getElementById('timeTxt').textContent=fmt(remSec);
+const fp=document.querySelector('#psRow .pill.on');
+if(fp){fp.style.background=THEMES[0].ac;fp.style.color='#fff';}
+drawScene();
+</script>
+</body>
+</html>
